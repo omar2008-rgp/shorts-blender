@@ -1,0 +1,6 @@
+frame=300 variant=A wall_seconds=361.541006332 cpu=AMD EPYC 9V74 80-Core Processor
+BENCH effective: {'samples': 96, 'adaptive_threshold': 0.019999999552965164, 'adaptive_min_samples': 0, 'max_bounces': 12, 'transmission_bounces': 10, 'transparent_max_bounces': 16, 'use_light_tree': True, 'use_denoising': True} res 1080 1920
+frame=300 variant=J wall_seconds=142.635063959 cpu=AMD EPYC 9V74 80-Core Processor
+BENCH effective: {'samples': 32, 'adaptive_threshold': 0.019999999552965164, 'adaptive_min_samples': 0, 'max_bounces': 8, 'transmission_bounces': 6, 'transparent_max_bounces': 8, 'use_light_tree': True, 'use_denoising': True} res 1080 1920
+frame=300 variant=K wall_seconds=143.846918671 cpu=AMD EPYC 9V74 80-Core Processor
+BENCH cheap_ice applied: transmission 0.45 roughness 0.22 subsurface 0.08

@@ -48,11 +48,14 @@ def arm(name, shoulder, target_loc):
     tg = bpy.data.objects.new(name + 'Hand', None); bpy.context.collection.objects.link(tg); tg.location = target_loc
     a = seg(name, tg, 0.3); a.location = shoulder; return a, tg
 armR, handR = arm('ArmR', (0.6, CY, 1.2), (0.6, CY, 0.04)); armL, handL = arm('ArmL', (-0.6, CY, 1.2), (-0.6, CY, 0.04))
-capR = bpy.data.objects.new('CapR', bpy.data.meshes.new('CapR')); bpy.context.collection.objects.link(capR)
-bpy.context.view_layer.objects.active = capR
 import bmesh as _bm
-_b = _bm.new(); _bm.ops.create_cube(_b, size=1.0); _b.to_mesh(capR.data); _b.free(); capR.data.materials.append(skin)
-_bv = capR.modifiers.new('B', 'BEVEL'); _bv.width = 0.1; _bv.segments = 4
+CAPS = {}
+for _sg in (1, -1):
+    _c = bpy.data.objects.new('Cap%d' % _sg, bpy.data.meshes.new('Cap%d' % _sg)); bpy.context.collection.objects.link(_c)
+    bpy.context.view_layer.objects.active = _c
+    _b = _bm.new(); _bm.ops.create_cube(_b, size=1.0); _b.to_mesh(_c.data); _b.free(); _c.data.materials.append(skin)
+    _bv = _c.modifiers.new('B', 'BEVEL'); _bv.width = 0.1; _bv.segments = 4; CAPS[_sg] = _c
+capR = CAPS[1]
 def arm_len():
     bpy.context.view_layer.update(); th = 0.16 * body.scale.x
     for a_, h_, rs, sg in ((armR, handR, (0.6, 0, 1.2), 1), (armL, handL, (-0.6, 0, 1.2), -1)):
@@ -62,12 +65,11 @@ def arm_len():
         rest = body.matrix_world @ rh; gp = HV['gc'] + Vector((sg * (HV['gh'] + 0.12), 0, 0))
         h_.location = rest.lerp(gp, HV['grip'])
         if sg == 1 and HV['hand'] is not None: h_.location = HV['hand']
-        if sg == 1:
-            capR.hide_render = HV['hand'] is None; capR.location = a_.location + Vector((-0.04, 0, -0.04)); capR.scale = (th * 2.0,) * 3
         _L = 1.16 * body.scale.x; _d = h_.location - a_.location
         if sg == 1 and HV['hand'] is not None: _d.y = 0
         if _d.length < 1e-6: _d = Vector((0, 0, -1))
         h_.location = a_.location + _d.normalized() * _L
+        _cp = CAPS[sg]; _cp.hide_render = not (_d.normalized().z > -0.93); _cp.location = a_.location + Vector((-sg * 0.06 * body.scale.x, 0, -0.06 * body.scale.x)); _cp.scale = (th * 2.0,) * 3; _cp.rotation_euler = body.rotation_euler
         bpy.context.view_layer.update(); a_.scale = (_L, th, th)
 hk = bpy.data.lights.new('HeadKey', 'AREA'); hk.energy = 45; hk.size = 1.4; hk.color = (1.0, 0.95, 0.9)
 hko = bpy.data.objects.new('HeadKey', hk); bpy.context.collection.objects.link(hko); hko.parent = body; hko.location = (-0.9, -1.6, 2.3)

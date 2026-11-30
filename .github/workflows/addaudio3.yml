@@ -1,0 +1,20 @@
+name: addaudio3
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  add:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: decode and commit
+        run: |
+          cat audio_b64/a*.txt | base64 -d > audio/icecube_short1.mp3
+          md5sum audio/icecube_short1.mp3
+          git rm -q -r audio_b64
+          git add audio/icecube_short1.mp3
+          git config user.name "omar2008-rgp"
+          git config user.email "omar2008-rgp@users.noreply.github.com"
+          git commit -q -m "Add final audio mix for short 1"
+          git pull --rebase -q origin main
+          git push origin HEAD:main

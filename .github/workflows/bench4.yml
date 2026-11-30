@@ -1,0 +1,94 @@
+name: bench4
+on:
+  workflow_dispatch:
+    inputs:
+      frames:
+        description: space separated frame numbers
+        default: '300 1000'
+permissions:
+  contents: write
+env:
+  BLENDER_VER: 4.2.3
+  BLENDER_URL: https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.p.outputs.matrix }}
+    steps:
+      - id: p
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          print("matrix=" + json.dumps({"frame": [int(x) for x in "${{ inputs.frames }}".split()]}))
+          PY
+  bench:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: blender.tar.xz
+          key: blender-${{ env.BLENDER_VER }}-linux-x64
+      - name: install
+        run: |
+          [ -s blender.tar.xz ] || curl -fL -o blender.tar.xz "$BLENDER_URL"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libegl1 libgl1 libx11-6
+          mkdir blender && tar -xf blender.tar.xz -C blender --strip-components=1
+          lscpu | grep -E 'Model name|^CPU\(s\)'
+      - name: variants on one runner
+        run: |
+          mkdir res
+          F=${{ matrix.frame }}
+          run_variant () {
+            V=$1; OVJ=$2
+            rm -rf out
+            T0=$(date +%s.%N)
+            OV="$OVJ" ./blender/blender -b -P template/bench_wrap4.py -- --frames $F $F --out-dir out/frames --res 1080 1920 --samples 96 > render_$V.log 2>&1 || { tail -30 render_$V.log; exit 1; }
+            T1=$(date +%s.%N)
+            cp out/frames/f_$(printf %04d $F).png res/f${F}_$V.png
+            echo "frame=$F variant=$V wall_seconds=$(echo "$T1 - $T0" | bc) cpu=$(lscpu | grep 'Model name' | sed 's/.*: *//')" | tee -a res/t_$F.txt
+            grep BENCH render_$V.log | head -1 | tee -a res/t_$F.txt
+          }
+          run_variant A '{}'
+          run_variant J '{"samples":32,"max_bounces":8,"transmission_bounces":6,"transparent_max_bounces":8}'
+          run_variant K '{"samples":32,"max_bounces":8,"transmission_bounces":6,"transparent_max_bounces":8,"cheap_ice":1}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-${{ matrix.frame }}
+          path: res
+          retention-days: 2
+  collect:
+    needs: bench
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: res
+          pattern: 'bench-*'
+          merge-multiple: true
+      - name: psnr and publish
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          cd res
+          for p in f*_A.png; do f=${p%_A.png}; for v in J K; do
+            echo "psnr $f $v vs A: $(ffmpeg -hide_banner -i ${f}_$v.png -i ${f}_A.png -lavfi psnr -f null - 2>&1 | grep -o 'average:[0-9.a-z]*')" >> summary.txt
+          done; done
+          cat t_*.txt >> summary.txt
+          sudo apt-get install -y -qq fonts-dejavu-core >/dev/null 2>&1 || true
+          FONT=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
+          for p in f*_A.png; do f=${p%_A.png}
+            ffmpeg -y -loglevel error -i ${f}_A.png -i ${f}_K.png -filter_complex "[0]scale=540:960[l];[1]scale=540:960[r];[l][r]hstack[hs];[hs]drawtext=fontfile=$FONT:text='CURRENT 96 samples':x=18:y=18:fontsize=30:fontcolor=yellow:box=1:boxcolor=black@0.6,drawtext=fontfile=$FONT:text='CHEAP 32 samples + simple ice':x=w/2+18:y=18:fontsize=30:fontcolor=yellow:box=1:boxcolor=black@0.6" sbs_${f}.png
+          done
+          ls -la sbs_*.png
+          cat summary.txt
+          git init -q -b bench4-results
+          git config user.name bench; git config user.email bench@users.noreply.github.com
+          git add -A; git commit -q -m "bench2 results"
+          git push -f https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} HEAD:refs/heads/bench4-results

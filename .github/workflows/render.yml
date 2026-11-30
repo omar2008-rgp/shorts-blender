@@ -84,7 +84,7 @@ jobs:
           sudo apt-get install -y -qq ffmpeg libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libegl1 libgl1 libx11-6
           mkdir blender && tar -xf blender.tar.xz -C blender --strip-components=1
           ./blender/blender --version | head -1
-      - name: render frames
+      - name: render hud overlay then plate
         env:
           SCENE: ${{ inputs.scene }}
           OV: ${{ inputs.ov }}
@@ -92,24 +92,29 @@ jobs:
           T0=$(date +%s)
           A=${{ matrix.a }}; B=${{ matrix.b }}
           RUN="./blender/blender -b -P template/render_wrap.py --"
-          # first frame of the chunk alone, so an early preview can be checked before the chunk is done
-          $RUN --frames $A $A --out-dir out/frames --res ${{ inputs.res }} --samples ${{ inputs.samples }} > render_first.log 2>&1 || { tail -30 render_first.log; exit 1; }
+          # 1. transparent HUD overlay for the whole chunk (cheap)
+          $RUN --frames $A $B --out-dir out/hud --res ${{ inputs.res }} --samples ${{ inputs.samples }} --hud-only > render_hud.log 2>&1 || { tail -30 render_hud.log; exit 1; }
           T1=$(date +%s)
-          echo "FIRST_FRAME_SECONDS=$((T1-T0)) frame=$A"
-          grep 'RENDER effective' render_first.log | head -1
-          F=$(printf 'out/frames/f_%04d.png' $A)
-          mkdir prev && ffmpeg -y -loglevel error -i $F -q:v 3 prev/frame_$(printf %04d $A).jpg
-          (cd prev && git init -q -b preview-$A && git config user.name bot && git config user.email bot@users.noreply.github.com && git add -A && git commit -q -m "preview $A" && git push -q -f https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} HEAD:refs/heads/preview-$A) || echo "preview push failed (ignored)"
-          if [ $B -gt $A ]; then
-            $RUN --frames $((A+1)) $B --out-dir out/frames --res ${{ inputs.res }} --samples ${{ inputs.samples }} > render.log 2>&1 || { tail -30 render.log; exit 1; }
-          fi
+          echo "HUD_SECONDS=$((T1-T0)) frames=$(ls out/hud | wc -l)"
+          # 2. first plate frame alone, composite preview, push it so it can be checked early
+          $RUN --frames $A $A --out-dir out/frames --res ${{ inputs.res }} --samples ${{ inputs.samples }} --no-hud > render_first.log 2>&1 || { tail -30 render_first.log; exit 1; }
           T2=$(date +%s)
-          echo "RENDER_SECONDS=$((T2-T0)) frames=$(ls out/frames | wc -l) range=$A-$B"
+          echo "FIRST_FRAME_SECONDS=$((T2-T1)) frame=$A"
+          grep 'RENDER effective' render_first.log | head -1
+          N=$(printf %04d $A)
+          mkdir prev && ffmpeg -y -loglevel error -i out/frames/f_$N.png -i out/hud/h_$N.png -filter_complex "[0:v][1:v]overlay=format=auto" -q:v 3 prev/frame_$N.jpg
+          (cd prev && git init -q -b preview-$A && git config user.name bot && git config user.email bot@users.noreply.github.com && git add -A && git commit -q -m "preview $A" && git push -q -f https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} HEAD:refs/heads/preview-$A) || echo "preview push failed (ignored)"
+          # 3. rest of the chunk
+          if [ $B -gt $A ]; then
+            $RUN --frames $((A+1)) $B --out-dir out/frames --res ${{ inputs.res }} --samples ${{ inputs.samples }} --no-hud > render.log 2>&1 || { tail -30 render.log; exit 1; }
+          fi
+          T3=$(date +%s)
+          echo "RENDER_SECONDS=$((T3-T0)) plate_frames=$(ls out/frames | wc -l) range=$A-$B"
           tail -3 render.log 2>/dev/null || true
-      - name: encode chunk
+      - name: encode chunk (plate + hud overlay)
         run: |
           C=$(printf 'chunk_%05d' ${{ matrix.a }})
-          ffmpeg -y -loglevel error -framerate 30 -start_number ${{ matrix.a }} -i out/frames/f_%04d.png -c:v libx264 -crf 12 -preset slow -pix_fmt yuv420p $C.mp4
+          ffmpeg -y -loglevel error -framerate 30 -start_number ${{ matrix.a }} -i out/frames/f_%04d.png -framerate 30 -start_number ${{ matrix.a }} -i out/hud/h_%04d.png -filter_complex "[0:v][1:v]overlay=format=auto,format=yuv420p[v]" -map "[v]" -c:v libx264 -crf 12 -preset slow $C.mp4
           ls -la $C.mp4
       - uses: actions/upload-artifact@v4
         with:

@@ -1,0 +1,21 @@
+name: pubshort
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - name: fetch artifact and publish to branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 46414838555 -R ${{ github.repository }} -n short1 -D out
+          ls -la out
+          cd out
+          git init -q -b motion-test
+          git config user.name bot; git config user.email bot@users.noreply.github.com
+          git add -A; git commit -q -m "motion test mp4"
+          git push -f https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} HEAD:refs/heads/motion-test

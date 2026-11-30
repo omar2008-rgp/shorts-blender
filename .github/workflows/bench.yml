@@ -1,0 +1,80 @@
+name: bench
+on: workflow_dispatch
+permissions:
+  contents: write
+env:
+  BLENDER_VER: 4.2.3
+  BLENDER_URL: https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        frame: [300, 1000]
+        variant: [A, B, C, D, E, F]
+        include:
+          - variant: A
+            ov: '{}'
+          - variant: B
+            ov: '{"max_bounces":8,"transmission_bounces":6,"transparent_max_bounces":8}'
+          - variant: C
+            ov: '{"max_bounces":8,"transmission_bounces":6,"transparent_max_bounces":8,"adaptive_threshold":0.05,"adaptive_min_samples":16}'
+          - variant: D
+            ov: '{"samples":1}'
+          - variant: E
+            ov: '{"max_bounces":8,"transmission_bounces":6,"transparent_max_bounces":8,"use_light_tree":false}'
+          - variant: F
+            ov: '{"adaptive_threshold":0.05,"adaptive_min_samples":16}'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: blender.tar.xz
+          key: blender-${{ env.BLENDER_VER }}-linux-x64
+      - name: install
+        run: |
+          [ -s blender.tar.xz ] || curl -fL -o blender.tar.xz "$BLENDER_URL"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libegl1 libgl1 libx11-6
+          mkdir blender && tar -xf blender.tar.xz -C blender --strip-components=1
+          nproc
+      - name: render one frame
+        env:
+          OV: ${{ matrix.ov }}
+        run: |
+          T0=$(date +%s.%N)
+          ./blender/blender -b -P template/bench_wrap.py -- --frames ${{ matrix.frame }} ${{ matrix.frame }} --out-dir out/frames --res 1080 1920 --samples 96 > render.log 2>&1 || { tail -30 render.log; exit 1; }
+          T1=$(date +%s.%N)
+          mkdir res
+          cp out/frames/f_$(printf %04d ${{ matrix.frame }}).png res/f${{ matrix.frame }}_${{ matrix.variant }}.png
+          echo "frame=${{ matrix.frame }} variant=${{ matrix.variant }} wall_seconds=$(echo "$T1 - $T0" | bc) nproc=$(nproc)" > res/t_${{ matrix.frame }}_${{ matrix.variant }}.txt
+          grep -E 'BENCH|Time:|Saved' render.log >> res/t_${{ matrix.frame }}_${{ matrix.variant }}.txt
+          cat res/t_${{ matrix.frame }}_${{ matrix.variant }}.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-${{ matrix.frame }}-${{ matrix.variant }}
+          path: res
+          retention-days: 2
+  collect:
+    needs: bench
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: res
+          pattern: 'bench-*'
+          merge-multiple: true
+      - name: psnr and publish
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          cd res
+          for f in 300 1000; do for v in B C E F; do
+            echo "psnr frame $f $v vs A: $(ffmpeg -hide_banner -i f${f}_$v.png -i f${f}_A.png -lavfi psnr -f null - 2>&1 | grep -o 'average:[0-9.a-z]*')" >> summary.txt
+          done; done
+          cat t_*.txt >> summary.txt
+          cat summary.txt
+          git init -q -b bench-results
+          git config user.name bench; git config user.email bench@users.noreply.github.com
+          git add -A; git commit -q -m "bench results"
+          git push -f https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} HEAD:refs/heads/bench-results

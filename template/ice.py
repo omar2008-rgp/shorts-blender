@@ -13,7 +13,7 @@ ap.add_argument('--frames', type=int, nargs=2, default=[0, 1349]); ap.add_argume
 ap.add_argument('--res', type=int, nargs=2, default=[1080, 1920]); ap.add_argument('--samples', type=int, default=96)
 ap.add_argument('--device', default='CPU'); ap.add_argument('--step', type=int, default=1)
 ap.add_argument('--timing', default=os.path.join(HERE, '..', 'audio', 'icecube_short1_timing.json'))
-ap.add_argument('--save-blend', default='')
+ap.add_argument('--save-blend', default=''); ap.add_argument('--no-hud', action='store_true'); ap.add_argument('--hud-only', action='store_true')
 A, _ = ap.parse_known_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [])
 S.A.res = A.res; S.A.device = A.device
 FPS = 30; CUTS = [5.0, 15.0, 27.0, 38.0]; STAGES = ['1S', '1M', '10M', '1H']
@@ -37,8 +37,12 @@ for n_ in bpy.data.materials['BackdropMat'].node_tree.nodes:
 wm_ = bpy.data.materials['Wood'].node_tree.nodes
 for n_ in wm_:
     if n_.bl_idname == 'ShaderNodeValToRGB': n_.color_ramp.elements[0].color = (0.025, 0.01, 0.005, 1); n_.color_ramp.elements[1].color = (0.15, 0.07, 0.03, 1)
+tgt0 = None
 tgt = bpy.data.objects.new('LightTarget', None); bpy.context.collection.objects.link(tgt); tgt.location = (0, 0, 0.4)
 S.build_lights(tgt)
+for l_ in bpy.data.lights:
+    if l_.name == 'Key': l_.energy *= 1.3; l_.size = 3.0
+    if l_.name == 'Fill': l_.energy *= 0.5
 
 # ---- materials
 def glass(name, ior=1.31, tint=(0.9, 0.97, 1.0)):
@@ -172,13 +176,19 @@ fli = bpy.data.objects.new('FlameLight', fld); bpy.context.collection.objects.li
 # blocky hand + forearm (Roblox style), parented to the torch so it travels with it
 skin = S.mat('BlockSkin', (0.95, 0.72, 0.05), 0.42, coat=0.25); shirt = S.mat('BlockShirt', (0.05, 0.25, 0.8), 0.5); black = S.mat('FaceInk', (0.01, 0.01, 0.012), 0.5)
 white_ = S.mat('EyeWhite', (0.95, 0.95, 0.95), 0.4)
+legm = S.mat('BlockLegs', (0.18, 0.42, 0.2), 0.6)
+def addbump(m, sc, st):
+    n = m.node_tree.nodes; l = m.node_tree.links; b = n.get('Principled BSDF')
+    nz = n.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = sc; nz.inputs['Detail'].default_value = 5; bp = n.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = st; bp.inputs['Distance'].default_value = 0.01
+    l.new(nz.outputs['Fac'], bp.inputs['Height']); l.new(bp.outputs[0], b.inputs['Normal'])
+addbump(skin, 220, 0.12); addbump(shirt, 400, 0.3); addbump(legm, 400, 0.3); shirt.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = 0.8; skin.node_tree.nodes['Principled BSDF'].inputs['Coat Weight'].default_value = 0.1
 CY = 0.75                                                                 # character stands behind the ice
 def blk(name, mat, size, loc, bev=0.025, par=None):
     c = cube(name, mat, bev); c.scale = size; c.location = loc
     if par: c.parent = par
     return c
 body = bpy.data.objects.new('CharRig', None); bpy.context.collection.objects.link(body); body.location = (0, CY, -1.4)
-blk('Torso', shirt, (0.55, 0.28, 0.55), (0, 0, 0.62), 0.2, body); blk('Legs', shirt, (0.45, 0.24, 0.12), (0, 0, 0.0), 0.03, body)
+blk('Torso', shirt, (0.55, 0.28, 0.55), (0, 0, 0.62), 0.2, body); blk('Legs', legm, (0.5, 0.25, 0.34), (0, 0, -0.3), 0.15, body)
 headrig = bpy.data.objects.new('HeadRig', None); bpy.context.collection.objects.link(headrig); headrig.parent = body; headrig.location = (0, 0, 1.15)
 head = blk('Head', skin, (0.36, 0.3, 0.33), (0, 0, 0.35), 0.4, headrig)
 # face on the front (-y) side of the head, local coords (head scale 0.3): put face parts as children of the rig instead
@@ -193,6 +203,7 @@ fpart('EyeL', white_, (0.075, 0.012, 0.095), (-0.14, FY, FZ + 0.02), True); fpar
 fpart('PupL', black, (0.03, 0.008, 0.04), (-0.13, FY - 0.011, FZ + 0.015), True); fpart('PupR', black, (0.03, 0.008, 0.04), (0.15, FY - 0.011, FZ + 0.015), True)
 fpart('BrowL', black, (0.1, 0.008, 0.02), (-0.14, FY, FZ + 0.15)); fpart('BrowR', black, (0.1, 0.008, 0.02), (0.14, FY, FZ + 0.15))
 fpart('Mouth', black, (0.05, 0.008, 0.012), (0.0, FY, FZ - 0.14), True)
+fpart('Tongue', S.mat('Tongue', (0.85, 0.1, 0.12), 0.4), (0.0001, 0.0001, 0.0001), (0.0, FY - 0.012, FZ - 0.19), True)
 # arms: one box each, origin at the shoulder, extends along +X, aimed at a hand target by a Track-To constraint
 def arm(name, shoulder, target_loc, parent_t=None):
     tg = bpy.data.objects.new(name + 'Hand', None); bpy.context.collection.objects.link(tg)
@@ -208,7 +219,17 @@ armR, handR = arm('ArmR', (0.58, CY, 0.05), (0.75, CY - 0.45, -0.55), None)
 armL, handL = arm('ArmL', (-0.58, CY, 0.05), (-0.8, CY - 0.4, -0.55))
 
 
-CHAR_KEYS = [armR, armL] + list(FACE.values())
+def build_hand(emp, sign):
+    emp.scale = (2.0 * sign, 2.0, 2.0)
+    def hb(name, size, loc, rot=(0, 0, 0)):
+        o = cube(name + ('R' if sign > 0 else 'L'), skin, 0.3); o.scale = size; o.location = loc; o.rotation_euler = rot; o.parent = emp; return o
+    hb('Palm', (0.03, 0.07, 0.09), (0, 0, 0))
+    for i_, z_ in enumerate((-0.06, -0.02, 0.02, 0.06)):
+        hb('Fing%d' % i_, (0.024, 0.075, 0.017), (0.0, -0.15, z_)); hb('Tip%d' % i_, (0.02, 0.03, 0.017), (0.012, -0.23, z_), (0, 0, 0.5))
+    hb('Thumb', (0.022, 0.05, 0.022), (0.0, 0.1, 0.05), (0, 0, -0.4))
+build_hand(handR, 1); build_hand(handL, -1)
+HV = dict(grip=0.0, face=0.45, zc=0.45)
+CHAR_KEYS = [armR, armL, handR, handL] + list(FACE.values())
 def face(t):
     # smirk, curious, scream, angry, sad/blank; (left brow, right brow, mouth w, mouth h, eye scale)
     if t < 5: br = (0.0, 0.35); mo = (0.07, 0.012); ey = 1.0
@@ -222,7 +243,7 @@ def face(t):
     FACE['BrowL'].location.z = FZ + 0.15 + (0.04 if br[0] < 0 else 0); FACE['BrowR'].location.z = FZ + 0.15 + (0.04 if br[1] < 0 else 0)
     for s_ in 'LR':
         FACE['Eye' + s_].scale = (0.075 * ey, 0.012, 0.095 * ey); FACE['Pup' + s_].scale = (0.03, 0.008, 0.04)
-    FACE['Mouth'].scale = (mo[0], 0.01, mo[1])
+    FACE['Mouth'].scale = (mo[0], 0.01, mo[1]); FACE['Tongue'].scale = (mo[0] * 0.6, 0.008, mo[1] * 0.55) if mo[1] > 0.1 else (0.0001, 0.0001, 0.0001)
 SMKM = bpy.data.materials.new('Smoke'); SMKM.use_nodes = True; _n = SMKM.node_tree.nodes
 for x in list(_n): _n.remove(x)
 _d = _n.new('ShaderNodeBsdfDiffuse'); _d.inputs['Color'].default_value = (0.7, 0.72, 0.75, 1); _tr = _n.new('ShaderNodeBsdfTransparent'); _mx = _n.new('ShaderNodeMixShader'); _mx.inputs[0].default_value = 0.16; _oo = _n.new('ShaderNodeOutputMaterial')
@@ -261,11 +282,21 @@ for s_ in STAGES:
     g_.data.materials.clear(); g_.data.materials.append(GOLDM); hud.collection.objects.link(g_); GOLD_T[s_] = g_; o_.data.materials[0] = DIM
 # ---- state per frame
 def arm_len(*arms):
-    bpy.context.view_layer.update()
-    for a_, h_, rs, rh in ((armR, handR, (0.58, 0, 1.05), (0.85, -0.45, 0.85)), (armL, handL, (-0.58, 0, 1.05), (-0.85, -0.45, 0.85))):
-        a_.location = body.matrix_world @ Vector(rs); h_.location = body.matrix_world @ Vector(rh)
-        bpy.context.view_layer.update(); a_.scale = ((h_.matrix_world.translation - a_.location).length, 0.22, 0.22)
-SHOTS = [(0, 1.2, 'wide'), (2.4, 4.0, 'char'), (7.0, 9.0, 'char'), (14.5, 15.0, 'char'), (16.5, 19.0, 'char'), (29.0, 31.0, 'char'), (37.0, 38.0, 'char'), (42.5, 45.5, 'end')]
+    bpy.context.view_layer.update(); th = 0.22 * body.scale.x
+    for a_, h_, rs, rh, sg in ((armR, handR, (0.58, 0, 1.05), (0.85, -0.45, 0.85), 1), (armL, handL, (-0.58, 0, 1.05), (-0.85, -0.45, 0.85), -1)):
+        a_.location = body.matrix_world @ Vector(rs); rest = body.matrix_world @ Vector(rh)
+        g = HV['grip']; gp = Vector((sg * (HV['face'] + 0.07), 0.0, HV['zc']))
+        h_.location = rest.lerp(gp, g)
+        bpy.context.view_layer.update(); a_.scale = ((h_.matrix_world.translation - a_.location).length, th, th)
+SHOTS = [(0, 1.5, 'wide'), (1.9, 4.9, 'handle'), (16.8, 18.2, 'char'), (26.0, 27.2, 'handle'), (36.2, 37.4, 'char'), (42.5, 45.5, 'end')]
+def hsm(x): return sm(max(0.0, min(1.0, x)))
+def handle_vals(t):                       # (grip 0..1, lift dz, turn rz) for the two handling beats
+    if 1.9 <= t < 4.9:
+        grip = hsm((t - 1.9) / 0.6) * (1 - hsm((t - 4.4) / 0.5)); dz = 0.38 * hsm((t - 2.5) / 0.8) * (1 - hsm((t - 3.9) / 0.6))
+        rz = math.radians(70) * hsm((t - 3.0) / 0.7) * (1 - hsm((t - 3.7) / 0.5)); return grip, dz, rz
+    if 26.0 <= t < 27.2:
+        grip = hsm((t - 26.0) / 0.35) * (1 - hsm((t - 26.85) / 0.35)); dz = 0.26 * hsm((t - 26.25) / 0.35) * (1 - hsm((t - 26.7) / 0.3)); return grip, dz, 0.0
+    return 0.0, 0.0, 0.0
 def cur_stage(t): return 1 + sum(t >= c for c in CUTS[:3])
 def set_state(t):
     m = melt(t); sxy = 1 - 0.88 * m ** 1.15; sz = 1 - 0.95 * m; W = 0.9
@@ -276,11 +307,16 @@ def set_state(t):
     pr = min(0.48, 0.1 + 0.5 * m ** 0.7); pud.scale = (pr, pr, 0.006); pud.location = (0.02, -0.02, 0.006); pud.hide_render = m < 0.02
     zs = 0.05 + 0.33 * max(0.0, min(1.0, (0.95 - m) / 0.5))
     stick.location = (0.0, 0.0, zs); stick.rotation_euler = (0, 0, math.radians(18 + 10 * m)); stick.scale = (1.3, 1.3, 1.3)
+    grip, dzl, rzl = handle_vals(t); HV['grip'] = grip; HV['face'] = W / 2 * sxy; HV['zc'] = ice.location.z + dzl
+    if dzl > 0 or grip > 0:
+        ice.location.z += dzl; ice.rotation_euler = (0, 0, rzl); stick.location.z += dzl; stick.rotation_euler = (0, 0, math.radians(18 + 10 * m) + rzl)
+    else: ice.rotation_euler = (0, 0, 0)
     on = any(b <= t < b + BON for b in BLINKS)
     lb.inputs['Emission Strength'].default_value = 60.0 if on else 0.0; ld.energy = 6.0 if on else 0.0
     for d in drops:
         o = d['o']; age = t - d['tb']
-        if age < 0 or m > 0.9: o.hide_render = True; continue
+        if age < 0 or m > 0.9 or dzl > 0.01: o.hide_render = True; continue
+        if dzl > 0.01: o.hide_render = True; continue
         r = d['r'] * min(1, age / 2.0) * (1 - 0.4 * m); z0 = d['z'] * W * sz; z = max(0.03, z0 - d['v'] * max(0, age - 2.5) ** 1.4)
         if z <= 0.031 or z0 < 0.04: o.hide_render = True; continue
         o.hide_render = False; o.scale = (r, r * 0.8, r); o.location = (d['x'] * sxy, -W / 2 * sxy - r * 0.5, z)
@@ -322,13 +358,15 @@ def set_state(t):
     torch_vis = (shot == 'macro')
     for o_ in [torch] + list(torch.children_recursive): o_.hide_render = not torch_vis
     for o_ in list(stick.children): o_.hide_render = (not pedvis) or shot == 'wide'
-    for o_ in list(body.children_recursive) + [armR, armL]: o_.hide_render = (shot in ('macro', 'end'))
-    body.location.z = -1.4; body.scale = (0.85, 0.85, 0.85) if shot == 'wide' else (1, 1, 1); body.location.y = 0.5 if shot == 'wide' else CY
+    for o_ in list(body.children_recursive) + [armR, armL] + list(handR.children) + list(handL.children): o_.hide_render = (shot in ('macro', 'end'))
+    body.location.z = -0.7 if shot == 'handle' else -1.4; body.scale = (0.85, 0.85, 0.85) if shot == 'wide' else ((1.5, 1.5, 1.5) if shot == 'handle' else (1, 1, 1)); body.location.y = 0.5 if shot == 'wide' else (CY + 0.5 if shot == 'handle' else CY)
     body.rotation_euler = (math.radians(-45), 0, 0) if shot == 'wide' else (0, 0, 0); headrig.rotation_euler = (math.radians(40), 0, 0) if shot == 'wide' else (0, 0, 0)
     arm_len()
     if shot == 'char':
         u = (t - f0_) / (f1_ - f0_)
         cam.location = (0.05, CY - 1.9 - 0.15 * u, -0.7); ft_.location = (0.0, CY - 0.3, 0.1); cd.dof.aperture_fstop = 5.0
+    elif shot == 'handle':
+        cam.location = (0.0, -3.7, 0.9); ft_.location = (0.0, 0.0, 0.55); cd.dof.aperture_fstop = 6.0
     elif shot == 'end':
         cam.location = (0.8, -3.2, -0.7); ft_.location = (0.8, 0.0, -0.8); cd.dof.aperture_fstop = 5.0
         u = max(0.0, min(1.0, (t - 43.0) / 1.1)); th = math.radians(90) * sm(u); c_, s_ = math.cos(th), math.sin(th)
@@ -343,7 +381,7 @@ def set_state(t):
             if ag < 0 or ag > 2.5: sm_.hide_render = True; continue
             sm_.hide_render = False; r_ = 0.06 + 0.16 * ag; sm_.scale = (r_, r_, r_ * 1.2); sm_.location = (stick.location.x + 0.05 * math.sin(i_ * 2 + ag * 2), 0.0, stick.location.z + 0.1 + 0.55 * ag)
     elif shot == 'wide':
-        cam.location = (0.0, -4.2, -0.7); ft_.location = (0.0, 0.3, -0.85); cd.dof.aperture_fstop = 8.0
+        cam.location = (0.0, -4.0, -0.4); ft_.location = (0.0, 0.2, -0.75); cd.dof.aperture_fstop = 8.0
     else:
         cd.dof.aperture_fstop = 4.0; ft_.location = (0.0, 0.0, -0.3 if t < 38 else zs + 0.04); cam.location = (0.0, -2.8 + (1.2 * sm(min(1, max(0, (t - 38) / 4.5))) if t > 38 else 0), -0.2 if t < 38 else 0.4)
     # HUD
@@ -359,7 +397,7 @@ if B.bake:
     N = int(45 * FPS)
     for f in range(N):
         set_state(f / FPS)
-        for o in [body, ice, core, pud, stick, torch, fl_out, fl_in, cam, ft_, ped] + list(LBLS.values()) + list(torch.children_recursive) + WROW + SMK + [headrig] + list(stick.children) + list(body.children_recursive) + CHAR_KEYS + [d['o'] for d in drops]:
+        for o in [body, ice, core, pud, stick, torch, fl_out, fl_in, cam, ft_, ped] + list(LBLS.values()) + list(torch.children_recursive) + WROW + SMK + list(handR.children) + list(handL.children) + [headrig] + list(stick.children) + list(body.children_recursive) + CHAR_KEYS + [d['o'] for d in drops]:
             for p in ('location', 'scale', 'rotation_euler'): o.keyframe_insert(p, frame=f)
             o.keyframe_insert('hide_render', frame=f)
         for o in [hud.objects['Fill%d' % i] for i in range(4)] + [hud.objects['T' + s] for s in STAGES] + list(GOLD_T.values()):
@@ -381,10 +419,17 @@ if B.bake:
     for o in bpy.data.objects: o.select_set(False)
     bpy.ops.file.pack_all(); bpy.ops.wm.save_as_mainfile(filepath=A.save_blend, relative_remap=True)
     print('BAKED', A.save_blend); sys.exit()
+if A.no_hud:
+    for n_ in scene.node_tree.nodes:
+        if n_.bl_idname == 'CompositorNodeAlphaOver': n_.inputs[0].default_value = 0.0
 def on_frame(scn, *a): set_state((scn.frame_current) / FPS)
 bpy.app.handlers.frame_change_pre.append(on_frame)
 scene.frame_start, scene.frame_end = A.frames; scene.frame_step = A.step; scene.render.fps = FPS
 scene.render.filepath = A.out_dir.rstrip('/') + '/f_'; scene.render.image_settings.file_format = 'PNG'
 if A.save_blend: bpy.ops.wm.save_as_mainfile(filepath=A.save_blend)
-bpy.ops.render.render(animation=True, scene=scene.name)
+if A.hud_only:
+    hud.frame_start, hud.frame_end = A.frames; hud.frame_step = A.step; hud.render.filepath = A.out_dir.rstrip('/') + '/h_'
+    hud.render.image_settings.file_format = 'PNG'; hud.render.image_settings.color_mode = 'RGBA'
+    bpy.ops.render.render(animation=True, scene=hud.name)
+else: bpy.ops.render.render(animation=True, scene=scene.name)
 print('DONE frames', A.frames)

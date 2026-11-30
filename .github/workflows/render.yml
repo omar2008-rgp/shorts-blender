@@ -11,6 +11,9 @@ on:
       chunks:
         description: number of parallel jobs
         default: '20'
+      res:
+        description: render resolution, two numbers
+        default: '1080 1920'
       samples:
         description: cycles samples
         default: '96'
@@ -76,7 +79,7 @@ jobs:
       - name: render frames
         run: |
           T0=$(date +%s)
-          ./blender/blender -b -P template/ice.py -- --frames ${{ matrix.a }} ${{ matrix.b }} --out-dir out/frames --res 1080 1920 --samples ${{ inputs.samples }} > render.log 2>&1 || { tail -30 render.log; exit 1; }
+          ./blender/blender -b -P template/ice.py -- --frames ${{ matrix.a }} ${{ matrix.b }} --out-dir out/frames --res ${{ inputs.res }} --samples ${{ inputs.samples }} > render.log 2>&1 || { tail -30 render.log; exit 1; }
           T1=$(date +%s)
           echo "RENDER_SECONDS=$((T1-T0)) frames=$(ls out/frames | wc -l) range=${{ matrix.a }}-${{ matrix.b }}"
           tail -3 render.log

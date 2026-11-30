@@ -1,0 +1,20 @@
+name: addaudiom
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  add:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: decode and commit
+        run: |
+          cat audio_m/m*.txt | base64 -d > audio/mystery_mix.mp3
+          md5sum audio/mystery_mix.mp3
+          ffprobe -v error -show_entries format=duration -of default=nw=1 audio/mystery_mix.mp3
+          git rm -q -r audio_m
+          git add audio/mystery_mix.mp3
+          git config user.name "omar2008-rgp"
+          git config user.email "omar2008-rgp@users.noreply.github.com"
+          git commit -q -m "Add mystery box audio mix"
+          git push origin HEAD:main

@@ -12,7 +12,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download 46414838555 -R ${{ github.repository }} -n short1 -D out
+          RID=$(gh run list -R ${{ github.repository }} --workflow render.yml --status success -L 1 --json databaseId -q ".[0].databaseId"); echo run $RID; gh run download $RID -R ${{ github.repository }} -n short1 -D out
           ls -la out
           cd out
           git init -q -b motion-test

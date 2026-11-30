@@ -1,0 +1,10 @@
+psnr f1000 J vs A: average:89.878333
+psnr f1000 K vs A: average:86.714193
+psnr f300 J vs A: average:70.047906
+psnr f300 K vs A: average:69.936029
+frame=1000 variant=A wall_seconds=282.675031343 cpu=AMD EPYC 9V74 80-Core Processor
+frame=1000 variant=J wall_seconds=280.852390451 cpu=AMD EPYC 9V74 80-Core Processor
+frame=1000 variant=K wall_seconds=281.459322116 cpu=AMD EPYC 9V74 80-Core Processor
+frame=300 variant=A wall_seconds=507.627102348 cpu=AMD EPYC 7763 64-Core Processor
+frame=300 variant=J wall_seconds=506.127317943 cpu=AMD EPYC 7763 64-Core Processor
+frame=300 variant=K wall_seconds=504.064826196 cpu=AMD EPYC 7763 64-Core Processor

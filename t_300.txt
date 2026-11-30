@@ -1,0 +1,3 @@
+frame=300 variant=A wall_seconds=507.627102348 cpu=AMD EPYC 7763 64-Core Processor
+frame=300 variant=J wall_seconds=506.127317943 cpu=AMD EPYC 7763 64-Core Processor
+frame=300 variant=K wall_seconds=504.064826196 cpu=AMD EPYC 7763 64-Core Processor

@@ -65,8 +65,8 @@ def arm_len_old():
 import random
 rnd = random.Random(11)
 GR = -1.4; SY = -0.35; ZC = -0.1; LS = 5.6; ANC = ZC + LS
-BX = [-2.5, -2.1, -1.3, -0.4]
-PR = [0.2, 0.3, 0.45, 0.65]; PX = [-1.15, -0.5, 0.4, 1.6]
+BX = [-2.0, -2.1, -1.3, -0.4]
+PR = [0.2, 0.3, 0.45, 0.65]; PX = [-1.15, -0.5, 0.22, 1.28]
 LAND = [1.2, 2.2, 3.2, 4.2]; ST = [0.0, 1.2, 2.2, 3.2]
 # VO is split at the sentence silences; each line sits on its own beat (source offsets a_k, lengths, placement P_k)
 VA = [0.0, 2.34, 4.52, 6.90]; VL = [1.78, 1.78, 1.99, 2.59]; GAP = 2.6; P = [5.0]

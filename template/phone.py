@@ -168,11 +168,11 @@ def hide_tree(o, f):
 def drop_z(k, u): return (GR + FH[k] - 0.1) - ((GR + FH[k] - 0.1) - GR) * u * u
 def set_state(t):
     # character
-    body.scale = (1.15, 1.15, 1.15); hop = 0.0
+    body.scale = (1.08, 1.08, 1.08); hop = 0.0
     for k in (1, 2):
         s = t - LT[k]
         if 0 <= s < 0.4: hop = max(hop, 0.12 * math.sin(math.pi * s / 0.4))
-    body.location = (-0.4 + 0.02 * math.sin(t * 1.3), 0.9, GR + 1.29 + hop); body.rotation_euler = (0, 0, 0.04 * math.sin(t * 0.9))
+    body.location = (-0.1 + 0.02 * math.sin(t * 1.3), 0.9, GR + 1.29 + hop); body.rotation_euler = (0, 0, 0.04 * math.sin(t * 0.9))
     ex = EXPR_T[0][1]
     for tt, nm in EXPR_T:
         if t >= tt: ex = nm

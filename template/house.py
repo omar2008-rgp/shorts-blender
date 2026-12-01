@@ -142,11 +142,13 @@ def set_state(t):
     # Keep the visible actor inside the frame while moving between close views.
     if not hidden:
         from bpy_extras.object_utils import world_to_camera_view
-        for _ in range(3):
+        for _ in range(5):
             bpy.context.view_layer.update()
             pts=[world_to_camera_view(scene,cam,o.matrix_world@Vector(c)) for o in list(body.children_recursive)+[armR,armL] if o.type=='MESH' and not o.hide_render for c in o.bound_box]
             if not pts:break
             lo=min(p.x for p in pts);hi=max(p.x for p in pts)
+            if hi-lo>.80:
+                cam.location=focus.location+(cam.location-focus.location)*((hi-lo)/.80);continue
             err=lo-.08 if lo<.08 else hi-.92 if hi>.92 else 0
             if abs(err)<.001:break
             span=(cam.location-focus.location).length*36/cd.lens

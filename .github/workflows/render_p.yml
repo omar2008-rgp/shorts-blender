@@ -1,0 +1,127 @@
+name: render_p
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: first frame
+        default: '0'
+      end:
+        description: last frame (2174 for the full 72.5 s)
+        default: '2174'
+      chunks:
+        description: number of parallel jobs
+        default: '20'
+      res:
+        description: render resolution, two numbers
+        default: '1080 1920'
+      samples:
+        description: cycles samples
+        default: '40'
+      scene:
+        description: blender python scene script in the repo
+        default: template/stack.py
+env:
+  BLENDER_VER: 4.2.3
+  BLENDER_URL: https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
+permissions:
+  contents: write
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.p.outputs.matrix }}
+    steps:
+      - id: p
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, math
+          s, e, n = int("${{ inputs.start }}"), int("${{ inputs.end }}"), int("${{ inputs.chunks }}")
+          total = e - s + 1
+          n = max(1, min(n, total))
+          size = math.ceil(total / n)
+          items = []
+          a = s
+          while a <= e:
+              b = min(e, a + size - 1)
+              items.append({"a": a, "b": b})
+              a = b + 1
+          print("matrix=" + json.dumps({"include": items}))
+          PY
+      - name: cache blender tarball
+        uses: actions/cache@v4
+        with:
+          path: blender.tar.xz
+          key: blender-${{ env.BLENDER_VER }}-linux-x64
+      - name: download blender if not cached
+        run: |
+          [ -s blender.tar.xz ] || curl -fL -o blender.tar.xz "$BLENDER_URL"
+          ls -la blender.tar.xz
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: restore blender tarball
+        uses: actions/cache/restore@v4
+        with:
+          path: blender.tar.xz
+          key: blender-${{ env.BLENDER_VER }}-linux-x64
+      - name: install blender
+        run: |
+          [ -s blender.tar.xz ] || curl -fL -o blender.tar.xz "$BLENDER_URL"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libegl1 libgl1 libx11-6
+          mkdir blender && tar -xf blender.tar.xz -C blender --strip-components=1
+          ./blender/blender --version | head -1
+      - name: render frames
+        run: |
+          T0=$(date +%s)
+          A=${{ matrix.a }}; B=${{ matrix.b }}
+          NF="--no-hud"
+          RUN="./blender/blender -b -P ${{ inputs.scene }} --"
+          $RUN --frames $A $A --out-dir out/frames --res ${{ inputs.res }} --samples ${{ inputs.samples }} $NF > render_first.log 2>&1 || { tail -30 render_first.log; exit 1; }
+          T1=$(date +%s)
+          echo "FIRST_FRAME_SECONDS=$((T1-T0)) frame=$A"
+          N=$(printf %04d $A)
+          if [ $B -gt $A ]; then
+            $RUN --frames $((A+1)) $B --out-dir out/frames --res ${{ inputs.res }} --samples ${{ inputs.samples }} $NF > render.log 2>&1 || { tail -30 render.log; exit 1; }
+          fi
+          T3=$(date +%s)
+          echo "RENDER_SECONDS=$((T3-T0)) frames=$(ls out/frames | wc -l) range=$A-$B"
+          NFR=$(ls out/frames | wc -l); echo "SECONDS_PER_FRAME=$(( (T3-T0) / NFR ))"
+      - name: encode chunk
+        run: |
+          C=$(printf 'chunk_%05d' ${{ matrix.a }})
+          ffmpeg -y -loglevel error -framerate 30 -start_number ${{ matrix.a }} -i out/frames/f_%04d.png -vf format=yuv420p -c:v libx264 -crf 14 -preset slow $C.mp4
+          ls -la $C.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.a }}
+          path: chunk_*.mp4
+          retention-days: 3
+  stitch:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: parts
+          pattern: 'chunk-*'
+          merge-multiple: true
+      - name: stitch
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          ls parts | sort
+          for f in $(ls parts/chunk_*.mp4 | sort); do echo "file '$PWD/$f'" >> list.txt; done
+          ffmpeg -y -loglevel error -f concat -safe 0 -i list.txt -c:v copy short1.mp4
+          ls -la short1.mp4
+          ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames,duration -of default=nw=1 short1.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: short1
+          path: short1.mp4

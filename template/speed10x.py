@@ -11,6 +11,8 @@ ap.add_argument('--out-dir', default='out')
 ap.add_argument('--res', type=int, nargs=2, default=[1080, 1920])
 ap.add_argument('--samples', type=int, default=64)
 ap.add_argument('--engine', default='CYCLES')
+ap.add_argument('--hud-only', action='store_true')
+ap.add_argument('--no-hud', action='store_true')
 A, _ = ap.parse_known_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [])
 FPS = 30
 rnd = random.Random(7)
@@ -217,11 +219,10 @@ def character(name, skin, hair_col, top, bottom, hair_style=0):
     mouth.rotation_euler=(0,0,math.pi)  # arc opening up = smile-ish; lower half hidden in jaw
     # hair cap + fringe blobs
     hm=mat(name+'HairM',hair_col,0.65)
-    obj('uv_sphere',name+'HairCap',(0,0.035,0.26),(0.225,0.215,0.24),hm,parent=head,segments=36,ring_count=24)
-    for i in range(7):
-        a=-1.1+i*0.37
-        obj('uv_sphere',name+f'Fringe{i}',(math.sin(a)*0.17,-0.13-abs(math.sin(a))*0.02,0.40-math.cos(a)*0.04),
-            (0.062,0.058,0.075),hm,parent=head,segments=16,ring_count=12)
+    obj('uv_sphere',name+'HairCap',(0,0.055,0.285),(0.222,0.21,0.235),hm,parent=head,segments=36,ring_count=24)
+    for i,(fx,fz,fs) in enumerate([(-0.16,0.36,0.055),(-0.09,0.415,0.07),(-0.01,0.44,0.078),(0.08,0.425,0.072),(0.155,0.38,0.06),(0.19,0.30,0.05),(-0.19,0.29,0.048)]):
+        o=obj('uv_sphere',name+f'Fringe{i}',(fx,-0.125,fz),(fs,fs*0.9,fs*1.25),hm,parent=head,segments=16,ring_count=12)
+        o.rotation_euler=(0.25,0,fx*1.6)
     if hair_style==1:  # bun
         obj('uv_sphere',name+'Bun',(0,0.16,0.42),(0.11,0.11,0.11),hm,parent=head,segments=20,ring_count=14)
     # legs (static-ish, posed per frame via rotation of thigh/shin groups)
@@ -424,6 +425,7 @@ def mug_state(t):
     return held,(0,lerp(1.2,0.08,sm((t-26.3)/0.8)),0),max(0.0,1-(t-27.4)/1.6)
 
 def set_state(t):
+    if A.hud_only: return
     mpos,mrot,drop_on=mug_state(t)
     mug.location=mpos; mug.rotation_euler=mrot
     for d,off in DROPS:
@@ -545,6 +547,15 @@ bpy.app.handlers.frame_change_pre.append(on_frame)
 set_state(A.frames[0]/FPS)
 scene.frame_start,scene.frame_end=A.frames
 os.makedirs(A.out_dir,exist_ok=True)
+if A.hud_only:
+    for o in bpy.data.objects: o.hide_render=True
+    scene.render.film_transparent=True
+    if A.engine=='CYCLES': scene.cycles.samples=1; scene.cycles.use_denoising=False
+    scene.render.filepath=os.path.join(A.out_dir,'h_')
+    scene.render.image_settings.file_format='PNG'
+    scene.render.image_settings.color_mode='RGBA'
+    bpy.ops.render.render(animation=True)
+    print('DONE HUD',A.frames); sys.exit()
 scene.render.filepath=os.path.join(A.out_dir,'f_')
 scene.render.image_settings.file_format='PNG'
 bpy.ops.render.render(animation=True)

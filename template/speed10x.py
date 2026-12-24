@@ -41,7 +41,7 @@ def smooth(o):
 
 def obj(kind, name, loc, scale=(1,1,1), material=None, rot=(0,0,0), parent=None, bevel=0.0, **kw):
     getattr(bpy.ops.mesh, f'primitive_{kind}_add')(location=loc, **kw)
-    o = bpy.context.active_object; o.name = name; o.scale = scale; o.rotation_euler = rot
+    o = bpy.context.active_object; o.name = name; o.location = loc; o.scale = scale; o.rotation_euler = rot
     if material: o.data.materials.append(material)
     if bevel:
         bpy.ops.object.transform_apply(scale=True)
@@ -87,7 +87,7 @@ WALL  = mat('Wall', (0.42,0.36,0.30), 0.9)
 WALL2 = mat('WallTeal', (0.10,0.28,0.30), 0.9)
 FLOOR = mat('Floor', (0.25,0.15,0.09), 0.4, coat=0.4)
 CERAM = mat('Ceramic', (0.92,0.30,0.18), 0.18, coat=0.8)
-COFFEE= mat('Coffee', (0.16,0.07,0.03), 0.08, coat=1.0)
+COFFEE= mat('Coffee', (0.35,0.18,0.08), 0.25, coat=0.6)
 GLASS = mat('Glass', (0.75,0.88,0.95), 0.05, alpha=0.18)
 WATER = mat('Water', (0.65,0.82,0.95), 0.05, coat=1.0, alpha=0.75)
 STEEL = mat('Steel', (0.75,0.78,0.82), 0.25, metal=1.0)
@@ -112,18 +112,18 @@ obj('cube','Ceiling',(0,0.6,4.55),(5,3.4,0.12),WALL)
 obj('cube','RightWall',(3.6,0.6,2.2),(0.15,3.2,2.4),WALL)
 obj('cube','Wainscot',(0,3.22,0.55),(5,0.06,0.55),WOOD)
 # window on back-left with night + rain beads
-obj('cube','Night',(-1.7,3.55,2.15),(1.25,0.05,1.15),NIGHT)
+obj('cube','Night',(-1.7,3.28,2.15),(1.25,0.05,1.15),NIGHT)
 for i in range(14):
-    obj('uv_sphere',f'Star{i}',(-2.8+rnd.random()*2.2,3.16,1.3+rnd.random()*1.7),(0.02,0.01,0.02),
+    obj('uv_sphere',f'Star{i}',(-2.8+rnd.random()*2.2,3.24,1.3+rnd.random()*1.7),(0.02,0.01,0.02),
         mat(f'StarM{i}',(1,1,1),1,emit=((1,1,1),2)),segments=8,ring_count=6)
-obj('uv_sphere','Moon',(-2.45,3.5,2.95),(0.22,0.03,0.22),mat('MoonM',(0.95,0.95,0.85),1,emit=((1,0.98,0.85),1.6)),segments=24,ring_count=16)
+obj('uv_sphere','Moon',(-2.45,3.25,2.95),(0.22,0.03,0.22),mat('MoonM',(0.95,0.95,0.85),1,emit=((1,0.98,0.85),1.6)),segments=24,ring_count=16)
 obj('cube','WinFrameT',(-1.7,3.14,3.32),(1.32,0.09,0.07),WOOD)
 obj('cube','WinFrameB',(-1.7,3.14,0.98),(1.32,0.09,0.07),WOOD)
 obj('cube','WinFrameL',(-3.0,3.14,2.15),(0.07,0.09,1.2),WOOD)
 obj('cube','WinFrameR',(-0.4,3.14,2.15),(0.07,0.09,1.2),WOOD)
 obj('cube','WinBarV',(-1.7,3.14,2.15),(0.035,0.06,1.17),WOOD)
 obj('cube','WinBarH',(-1.7,3.14,2.15),(1.28,0.06,0.035),WOOD)
-obj('cube','WinGlass',(-1.7,3.36,2.15),(1.26,0.015,1.14),GLASS)
+obj('cube','WinGlass',(-1.7,3.20,2.15),(1.26,0.015,1.14),GLASS)
 RAIN=[]
 for i in range(46):
     r=obj('uv_sphere',f'Rain{i}',(-2.9+rnd.random()*2.4,3.13,1.1+rnd.random()*2.1),
@@ -146,7 +146,7 @@ for s in range(2):
 # menu board
 obj('cube','Menu',(0.55,3.3,2.75),(0.75,0.05,0.5),mat('Chalk',(0.08,0.1,0.1),0.9),bevel=0.02)
 for i in range(4):
-    obj('cube',f'MenuLine{i}',(0.55,3.26,3.05-i*0.2),(0.55-i*0.06,0.01,0.025),mat(f'ChalkL{i}',(0.9,0.9,0.85),1))
+    obj('cube',f'MenuLine{i}',(0.55,3.23,3.05-i*0.2),(0.55-i*0.06,0.01,0.025),mat(f'ChalkL{i}',(0.9,0.9,0.85),1))
 # pendant lamps
 LAMPS=[]
 for i,x in enumerate((-1.2,0.4,2.0)):
@@ -205,10 +205,11 @@ def character(name, skin, hair_col, top, bottom, hair_style=0):
     for sx in (-1,1):
         obj('uv_sphere',name+'Ear',(sx*0.2,0,0.14),(0.035,0.05,0.06),skin,parent=head,segments=14,ring_count=10)
         obj('uv_sphere',name+'EyeW',(sx*0.078,-0.16,0.20),(0.052,0.035,0.062),WHITE,parent=head,segments=20,ring_count=14)
+    hm2=mat(name+'BrowM',hair_col,0.6)
     irisL=obj('uv_sphere',name+'IrisL',(-0.078,-0.19,0.20),(0.027,0.014,0.034),IRIS,parent=head,segments=16,ring_count=12)
     irisR=obj('uv_sphere',name+'IrisR',(0.078,-0.19,0.20),(0.027,0.014,0.034),IRIS,parent=head,segments=16,ring_count=12)
-    browL=obj('cube',name+'BrowL',(-0.078,-0.18,0.285),(0.055,0.015,0.012),HAIR,parent=head,bevel=0.008)
-    browR=obj('cube',name+'BrowR',(0.078,-0.18,0.285),(0.055,0.015,0.012),HAIR,parent=head,bevel=0.008)
+    browL=obj('uv_sphere',name+'BrowL',(-0.078,-0.185,0.272),(0.058,0.016,0.014),hm2,parent=head,segments=14,ring_count=8)
+    browR=obj('uv_sphere',name+'BrowR',(0.078,-0.185,0.272),(0.058,0.016,0.014),hm2,parent=head,segments=14,ring_count=8)
     obj('uv_sphere',name+'Nose',(0,-0.20,0.115),(0.032,0.045,0.05),skin,parent=head,segments=16,ring_count=12)
     for sx in (-1,1):
         obj('uv_sphere',name+'Cheek',(sx*0.125,-0.155,0.075),(0.05,0.03,0.04),
@@ -394,7 +395,7 @@ def pose_char(ch,pos,ry,lean,head_rx,head_rz,handL,handR,grip=0.0,pinch=0.0,expr
     brows={'shock':(0.35,-0.35,0.03),'smile':(0.08,-0.08,0.0),'smirk':(0.28,-0.05,0.015),
            'bored':(-0.12,0.12,-0.02),'focus':(-0.3,0.3,-0.015),'calm':(0.05,-0.05,0.005)}[expr]
     ch['brows'][0].rotation_euler=(0,brows[0],0); ch['brows'][1].rotation_euler=(0,brows[1],0)
-    for b in ch['brows']: b.location.z=0.285+brows[2]
+    for b in ch['brows']: b.location.z=0.272+brows[2]
     ms={'shock':(0.045,0.045,0.09),'smile':(0.06,0.06,0.035),'smirk':(0.06,0.06,0.02),
         'bored':(0.045,0.045,0.012),'focus':(0.04,0.04,0.02),'calm':(0.055,0.055,0.028)}[expr]
     ch['mouth'].scale=ms

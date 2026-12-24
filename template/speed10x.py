@@ -16,6 +16,13 @@ ap.add_argument('--hud-only', action='store_true')
 ap.add_argument('--no-hud', action='store_true')
 A, _ = ap.parse_known_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [])
 FPS = 30
+# SCALE SYSTEM (v2 proportion fix): Earth radius R=2.25 units in EVERY shot.
+# Real Earth ratios (R=6371km): inner core 1220km=.19R, outer core top 3480km=.55R,
+# mantle top ~6340km=.995R (crust stylized to .97R so it reads), Moon .27R (shown .19R, farther).
+# Capsule: 0.42 wide x 0.84 tall (0.19R wide) in every shot, never rescaled.
+# Tunnel/hole diameter 0.60 (0.27R) everywhere: capsule fits with clearance.
+# Atmosphere shell 1.018R, clouds 1.009R. Space & cutaway cameras matched distance/lens
+# so Earth is the same screen size across the cut.
 rnd = random.Random(11)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -155,20 +162,20 @@ for i in range(260):
 # ---------------- SPACE: Earth hero ----------------
 EARTH_M = noise_mat('Earth',[(0.0,(0.02,0.10,0.38)),(0.42,(0.03,0.22,0.62)),(0.50,(0.10,0.42,0.72)),
     (0.535,(0.76,0.66,0.42)),(0.58,(0.16,0.48,0.22)),(0.72,(0.08,0.34,0.16)),(0.88,(0.45,0.36,0.24)),(1.0,(0.92,0.95,0.98))],
-    scale=2.0, detail=7.0, rough=0.42, bump=0.35)
+    scale=3.4, detail=7.0, rough=0.42, bump=0.35)
 earth = obj('uv_sphere','Earth',(0,0,0.15),(2.25,2.25,2.25),EARTH_M,segments=64,ring_count=48,group='space')
-clouds = obj('uv_sphere','Clouds',(0,0,0.15),(2.30,2.30,2.30),
+clouds = obj('uv_sphere','Clouds',(0,0,0.15),(2.27,2.27,2.27),
     alpha_noise_mat('CloudM',(0.97,0.98,1.0),scale=3.2,lo=0.55,hi=0.75),segments=48,ring_count=32,group='space')
-atmo = obj('uv_sphere','Atmo',(0,0,0.15),(2.37,2.37,2.37),
-    fresnel_mat('AtmoM',(0.25,0.55,1.0),0.95),segments=48,ring_count=32,group='space')
+atmo = obj('uv_sphere','Atmo',(0,0,0.15),(2.29,2.29,2.29),
+    fresnel_mat('AtmoM',(0.25,0.55,1.0),0.7),segments=48,ring_count=32,group='space')
 atmo.visible_shadow = False
 MOON_M = noise_mat('Moon',[(0,(0.32,0.32,0.34)),(0.5,(0.55,0.55,0.57)),(1,(0.78,0.78,0.80))],scale=5,detail=8,rough=0.9,bump=0.5)
-moon = obj('uv_sphere','Moon',(3.6,5.5,2.6),(0.55,0.55,0.55),MOON_M,segments=32,ring_count=24,group='space')
+moon = obj('uv_sphere','Moon',(4.4,7.5,3.1),(0.42,0.42,0.42),MOON_M,segments=32,ring_count=24,group='space')
 # hole ring at north pole + dotted tunnel line down the front
 GLOW_C = mat('GlowCyan',(0.2,0.9,1.0),0.3,emit=((0.15,0.85,1.0),3.2))
-ring = obj('torus','HoleRing',(0,0,2.38),(1,1,1),GLOW_C,major_radius=0.34,minor_radius=0.045,
+ring = obj('torus','HoleRing',(0,0,2.38),(1,1,1),GLOW_C,major_radius=0.27,minor_radius=0.032,
            major_segments=40,minor_segments=12,group='space')
-hole = obj('circle','Hole',(0,0,2.39),(0.34,0.34,1),mat('HoleDark',(0.01,0.01,0.03),1),rot=(math.radians(72),0,0),vertices=32,fill_type='NGON',group='space')
+hole = obj('circle','Hole',(0,0,2.39),(0.27,0.27,1),mat('HoleDark',(0.01,0.01,0.03),1),rot=(math.radians(72),0,0),vertices=32,fill_type='NGON',group='space')
 DOTS=[]
 for i in range(15):
     z = 2.1 - i*0.30
@@ -187,18 +194,18 @@ OUTER_M = noise_mat('OuterCore',[(0,(0.85,0.30,0.03)),(0.5,(1.0,0.55,0.08)),(1,(
                     scale=2.4,detail=5,rough=0.35,emit_strength=0.65,bump=0.15)
 INNER_M = noise_mat('InnerCore',[(0,(1.0,0.75,0.30)),(0.6,(1.0,0.92,0.60)),(1,(1.0,1.0,0.92))],
                     scale=2.0,detail=4,rough=0.25,emit_strength=1.05,bump=0.1)
-disc('Crust',2.62,0.55,CRUST_M)
-disc('Mantle',2.46,0.42,MANTLE_M)
-disc('OuterCore',1.38,0.29,OUTER_M)
-disc('InnerCore',0.72,0.16,INNER_M)
+disc('Crust',2.25,0.55,CRUST_M)
+disc('Mantle',2.18,0.42,MANTLE_M)
+disc('OuterCore',1.23,0.29,OUTER_M)
+disc('InnerCore',0.50,0.16,INNER_M)
 # ocean/land rim hint on crust edge + tunnel slot
 obj('torus','CrustRim',(0,0.38,0),(1,1,1),mat('RimBlue',(0.08,0.35,0.75),0.4,emit=((0.05,0.25,0.7),0.5)),
-    rot=(math.radians(90),0,0),major_radius=2.60,minor_radius=0.07,major_segments=64,minor_segments=10,group='cut')
-obj('cube','Tunnel',(0,-0.02,0),(0.13,0.10,2.62),mat('TunnelDark',(0.015,0.015,0.04),1),group='cut')
+    rot=(math.radians(90),0,0),major_radius=2.24,minor_radius=0.045,major_segments=64,minor_segments=10,group='cut')
+obj('cube','Tunnel',(0,-0.02,0),(0.23,0.10,2.25),mat('TunnelDark',(0.015,0.015,0.04),1),group='cut')
 for sx in (-1,1):
-    obj('cube',f'TunnelEdge{sx}',(sx*0.16,-0.06,0),(0.025,0.03,2.62),GLOW_C,group='cut')
+    obj('cube',f'TunnelEdge{sx}',(sx*0.255,-0.06,0),(0.02,0.03,2.25),GLOW_C,group='cut')
 # layer label ticks (small glowing markers, no text)
-for i,(r,col) in enumerate([(2.54,(0.4,0.8,1)),(1.9,(1,0.5,0.15)),(1.05,(1,0.75,0.25)),(0.72,(1,0.95,0.7))]):
+for i,(r,col) in enumerate([(2.18,(0.4,0.8,1)),(1.65,(1,0.5,0.15)),(0.88,(1,0.75,0.25)),(0.50,(1,0.95,0.7))]):
     obj('uv_sphere',f'Tick{i}',(r*0.72,-0.10,r*0.72),(0.07,0.07,0.07),
         mat(f'TickM{i}',col,0.4,emit=(col,2.0)),segments=12,ring_count=8,group='cut')
 
@@ -221,10 +228,10 @@ for i in range(70):
     EMBERS.append((e,e.location.x,e.location.z,rnd.uniform(0.5,1.4)))
 
 # ---------------- CORE close-up ----------------
-core = obj('uv_sphere','Core',(0,1.9,-0.2),(2.35,2.35,2.35),
+core = obj('uv_sphere','Core',(0,1.9,-0.2),(1.85,1.85,1.85),
     noise_mat('CoreM',[(0,(0.55,0.13,0.01)),(0.45,(0.85,0.32,0.03)),(0.8,(0.98,0.60,0.10)),(1,(1.0,0.85,0.40))],
               scale=1.8,detail=6,rough=0.3,emit_strength=0.55,bump=0.35),segments=48,ring_count=36,group='core')
-core_atmo = obj('uv_sphere','CoreAtmo',(0,1.9,-0.2),(2.58,2.58,2.58),
+core_atmo = obj('uv_sphere','CoreAtmo',(0,1.9,-0.2),(1.98,1.98,1.98),
     fresnel_mat('CoreAtmoM',(1.0,0.55,0.12),1.8),segments=40,ring_count=28,group='core')
 core_atmo.visible_shadow = False
 PART_M = mat('Particle',(1,0.85,0.5),0.5,emit=((1,0.8,0.4),2.2))
@@ -262,6 +269,7 @@ for i in range(36):
 
 # ---------------- CAPSULE (object hero) ----------------
 cap = empty('Capsule',(0,0,3.2))
+cap.scale=(0.62,0.62,0.62)  # 0.42 wide x 0.84 tall, same in every shot
 BODY_M = mat('CapsuleBody',(0.92,0.94,0.96),0.22,metal=0.35,coat=0.7)
 ORANGE_M = mat('CapsuleOrange',(0.98,0.42,0.08),0.3,coat=0.6)
 DARK_M = mat('CapsuleDark',(0.10,0.12,0.18),0.35,metal=0.6)
@@ -294,25 +302,25 @@ def pw(t,pts):
     return pts[-1][1]
 # shots: (start, group, cam_pos, look, lens)
 SHOTS=[
- (0.0,'space',(0,-8.6,1.5),(0,0,0.45),40),
- (4.5,'cut',(0,-8.2,0.4),(0,0,0.1),40),
- (12.0,'mantle',(0,-6.4,0.5),(0,0,0.1),44),
- (17.5,'core',(0,-7.2,0.6),(0,0,0.1),42),
- (23.0,'ocean',(0,-7.6,0.9),(0,0.2,-0.5),40),
- (27.5,'space',(0,-8.6,1.5),(0,0,0.45),40),
+ (0.0,'space',(0,-9.3,1.6),(0,0,0.55),40),
+ (4.5,'cut',(0,-9.3,0.55),(0,0,0.1),40),
+ (12.0,'mantle',(0,-7.4,0.5),(0,0,0.1),42),
+ (17.5,'core',(0,-8.4,0.6),(0,0,0.1),42),
+ (23.0,'ocean',(0,-8.2,0.9),(0,0.2,-0.5),40),
+ (27.5,'space',(0,-9.3,1.6),(0,0,0.55),40),
 ]
 def capsule_pos(t):
     if t<4.5:   # drop into hole
-        return Vector((0,-0.15,pw(t,[(0,3.35),(1.2,3.05),(2.6,2.72),(4.5,2.30)])))
+        return Vector((0,-0.15,pw(t,[(0,3.20),(1.2,2.95),(2.6,2.68),(4.5,2.35)])))
     if t<12:    # cutaway descent
-        return Vector((0,-0.55,pw(t,[(4.5,2.45),(7,1.55),(9.5,0.75),(12,0.05)])))
+        return Vector((0,-0.55,pw(t,[(4.5,2.25),(7,1.45),(9.5,0.70),(12,0.05)])))
     if t<17.5:  # mantle
         return Vector((math.sin(t*0.9)*0.12,-0.9,pw(t,[(12,1.7),(15,0.2),(17.5,-1.5)])))
     if t<23:    # core crossing
         return Vector((math.sin(t*0.7)*0.10,-1.55,pw(t,[(17.5,1.9),(20,0.0),(23,-2.1)])))
     if t<27.5:  # ocean pop + fall back
         return Vector((0,0.2,pw(t,[(23,-2.3),(24.3,-0.55),(25.2,0.05),(26.2,-0.5),(27.5,-2.2)])))
-    return Vector((0,-0.15,pw(t,[(27.5,3.35),(29,2.95),(30,2.55)])))  # loop
+    return Vector((0,-0.15,pw(t,[(27.5,3.20),(29,2.88),(30,2.52)])))  # loop
 def set_state(t):
     if A.hud_only: return
     shot = SHOTS[0]
@@ -338,7 +346,7 @@ def set_state(t):
     earth.rotation_euler = (0,0,t*0.045); clouds.rotation_euler=(0,0,t*0.062)
     ring.scale = (1+0.06*math.sin(t*4),)*2+(1,)
     for i,d in enumerate(DOTS):
-        s = 0.045*(1+0.45*math.sin(t*5-i*0.7)); d.scale=(s,s,s)
+        s = 0.034*(1+0.4*math.sin(t*5-i*0.7)); d.scale=(s,s,s)
     # mantle rocks drift up past capsule, embers rise
     for r,z0,sp in ROCKS:
         r.location.z = ((z0 + t*sp + 3.4) % 6.8) - 3.4

@@ -218,10 +218,10 @@ def character(name, skin, hair_col, top, bottom, hair_style=0):
               major_radius=1.0,minor_radius=0.16,major_segments=24,minor_segments=8)
     mouth.rotation_euler=(0,0,math.pi)  # arc opening up = smile-ish; lower half hidden in jaw
     # hair cap + fringe blobs
-    hm=mat(name+'HairM',hair_col,0.65)
+    hm=mat(name+'HairM',hair_col,0.55)
     obj('uv_sphere',name+'HairCap',(0,0.055,0.285),(0.222,0.21,0.235),hm,parent=head,segments=36,ring_count=24)
     for i,(fx,fz,fs) in enumerate([(-0.16,0.36,0.055),(-0.09,0.415,0.07),(-0.01,0.44,0.078),(0.08,0.425,0.072),(0.155,0.38,0.06),(0.19,0.30,0.05),(-0.19,0.29,0.048)]):
-        o=obj('uv_sphere',name+f'Fringe{i}',(fx,-0.125,fz),(fs,fs*0.9,fs*1.25),hm,parent=head,segments=16,ring_count=12)
+        o=obj('uv_sphere',name+f'Fringe{i}',(fx,-0.125,fz),(fs*1.15,fs*0.75,fs*0.95),hm,parent=head,segments=16,ring_count=12)
         o.rotation_euler=(0.25,0,fx*1.6)
     if hair_style==1:  # bun
         obj('uv_sphere',name+'Bun',(0,0.16,0.42),(0.11,0.11,0.11),hm,parent=head,segments=20,ring_count=14)
@@ -250,7 +250,7 @@ def character(name, skin, hair_col, top, bottom, hair_style=0):
     return dict(root=root,hips=hips,torso=torso,head=head,legs=legs,arms=arms,
                 iris=(irisL,irisR),brows=(browL,browR),mouth=mouth)
 
-hero=character('Hero',SKIN,(0.10,0.06,0.04),HOOD,PANTS)
+hero=character('Hero',SKIN,(0.23,0.13,0.07),HOOD,PANTS)
 # hoodie details
 obj('torus','HoodRim',(0,0.05,0.62),(0.16,0.16,0.16),HOOD,parent=hero['torso'],rot=(1.2,0,0),
     major_radius=1.0,minor_radius=0.28,major_segments=28,minor_segments=10)

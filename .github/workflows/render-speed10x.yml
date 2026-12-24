@@ -1,0 +1,74 @@
+name: render-speed10x
+on:
+  push:
+    paths: ['template/speed10x.py', '.github/workflows/render-speed10x.yml']
+  workflow_dispatch:
+    inputs:
+      start: {default: '0'}
+      end: {default: '899'}
+      chunks: {default: '20'}
+      samples: {default: '24'}
+env:
+  START: ${{ inputs.start || '0' }}
+  END: ${{ inputs.end || '59' }}
+  CHUNKS: ${{ inputs.chunks || '6' }}
+  SAMPLES: ${{ inputs.samples || '24' }}
+permissions:
+  contents: write
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: {matrix: "${{ steps.p.outputs.matrix }}"}
+    steps:
+      - id: p
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, math, os
+          s,e,n=int(os.environ['START']),int(os.environ['END']),int(os.environ['CHUNKS'])
+          size=math.ceil((e-s+1)/n); items=[]; a=s
+          while a<=e:
+              b=min(e,a+size-1); items.append({"a":a,"b":b}); a=b+1
+          print("matrix="+json.dumps({"include":items}))
+          PY
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: install blender
+        run: |
+          curl -fL -o blender.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz || curl -fL -o blender.tar.xz https://mirrors.ocf.berkeley.edu/blender/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libegl1 libgl1 libx11-6
+          mkdir blender && tar -xf blender.tar.xz -C blender --strip-components=1
+      - name: render chunk
+        run: |
+          T0=$(date +%s)
+          ./blender/blender -b -P template/speed10x.py -- --frames ${{ matrix.a }} ${{ matrix.b }} --out-dir out --res 720 1280 --samples $SAMPLES > render.log 2>&1 || { tail -40 render.log; exit 1; }
+          echo "RENDER_SECONDS=$(( $(date +%s)-T0 )) frames=$(ls out | wc -l) range=${{ matrix.a }}-${{ matrix.b }}"
+          C=$(printf 'chunk_%05d' ${{ matrix.a }})
+          ffmpeg -y -loglevel error -framerate 30 -start_number ${{ matrix.a }} -i out/f_%04d.png -c:v libx264 -crf 12 -preset slow -pix_fmt yuv420p $C.mp4
+          ls -la $C.mp4
+      - uses: actions/upload-artifact@v4
+        with: {name: "chunk-${{ matrix.a }}", path: "chunk_*.mp4", retention-days: 3}
+  stitch:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {path: parts, pattern: 'chunk-*', merge-multiple: true}
+      - name: stitch and publish to branch
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          for f in $(ls parts/chunk_*.mp4 | sort); do echo "file '$PWD/$f'" >> list.txt; done
+          ffmpeg -y -loglevel error -f concat -safe 0 -i list.txt -c:v copy speed10x-blender.mp4
+          ffprobe -v error -show_entries stream=width,height,nb_frames,duration -of default=nw=1 speed10x-blender.mp4
+          mkdir pub && cp speed10x-blender.mp4 pub/ && cd pub
+          git init -q -b render-speed10x && git config user.name bot && git config user.email bot@users.noreply.github.com
+          git add -A && git commit -q -m "speed10x blender render $START-$END"
+          git push -q -f https://x-access-token:${{ github.token }}@github.com/${{ github.repository }} HEAD:refs/heads/render-speed10x
